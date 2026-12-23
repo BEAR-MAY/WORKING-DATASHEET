@@ -198,6 +198,12 @@ tailwind.config = {
         <i class="fas fa-chart-pie w-4 text-center"></i> 歷史服務彙整
       </button>
     </div>
+    <!-- 客戶諮詢 -->
+    <div>
+      <div class="text-[11px] font-bold tracking-wider text-white/50 px-3 mb-1"><i class="fas fa-circle-dot mr-1 text-[8px]"></i> 客戶諮詢 / 教學</div>
+      <button class="nav-btn" id="nav-consult-form" onclick="switchView('consult','form')"><i class="fas fa-pen-to-square w-4 text-center"></i> 新增諮詢紀錄</button>
+      <button class="nav-btn" id="nav-consult-dash" onclick="switchView('consult','dash')"><i class="fas fa-chart-pie w-4 text-center"></i> 歷史諮詢彙整</button>
+    </div>
   </div>
 
   <!-- 資料即時同步狀態 -->
@@ -589,6 +595,44 @@ tailwind.config = {
         </button>
       </div>
     </form>
+  </div>
+
+  <!-- 客戶諮詢：新增 / 編輯 -->
+  <div id="view-consult-form" class="tab-content">
+    <h2 id="cs-title" class="text-xl font-bold text-gray-800 mb-6">新增諮詢紀錄</h2>
+    <form id="form-consult" onsubmit="saveConsult(event)">
+      <div class="form-section">
+        <h3 class="text-sm font-bold border-b pb-3 mb-4">客戶基本資料</h3>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div><label class="form-label" for="cs-date">服務日期</label><input type="date" id="cs-date" required></div>
+          <div><label class="form-label" for="cs-unit">單位</label><input type="text" id="cs-unit" required></div>
+          <div><label class="form-label" for="cs-pi">主持人</label><input type="text" id="cs-pi"></div>
+          <div><label class="form-label" for="cs-user">使用人</label><input type="text" id="cs-user"></div>
+        </div>
+        <div class="mt-4"><label class="form-label" for="cs-client">客戶資訊</label><textarea id="cs-client" rows="2" placeholder="聯絡方式 (Email / 分機)、樣本背景等"></textarea></div>
+      </div>
+      <div class="form-section">
+        <h3 class="text-sm font-bold border-b pb-3 mb-4">諮詢內容</h3>
+        <div id="cs-groups" class="space-y-4"></div>
+        <div class="mt-4"><label class="form-label" for="cs-other">其他</label><input type="text" id="cs-other" placeholder="不在上述類別時填寫"></div>
+        <div class="mt-4"><label class="form-label" for="cs-detail">詳細內容</label><textarea id="cs-detail" rows="5"></textarea></div>
+      </div>
+      <div class="flex justify-end gap-3 mb-10">
+        <button type="button" onclick="resetConsult()" class="px-5 py-2 rounded-xl bg-gray-200 text-gray-700 font-medium">清空 / 取消編輯</button>
+        <button type="submit" id="cs-submit" class="px-6 py-2 rounded-xl bg-morandi-sidebar text-white font-bold">儲存</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 客戶諮詢：歷史彙整 -->
+  <div id="view-consult-dash" class="tab-content">
+    <h2 class="text-xl font-bold text-gray-800 mb-4">歷史諮詢彙整</h2>
+    <div class="flex flex-col sm:flex-row gap-3 mb-4">
+      <select id="cs-year" onchange="renderConsult()" aria-label="統計年份"></select>
+      <input type="text" id="cs-search" oninput="renderConsult()" placeholder="搜尋單位、主持人、使用人、內容" aria-label="搜尋">
+    </div>
+    <div id="cs-stats" class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4"></div>
+    <div id="cs-list" class="space-y-3"></div>
   </div>
 
   <!-- ================================================================= -->
@@ -1131,7 +1175,7 @@ function populateEditForm(instCode, record) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Date().toLocaleDateString('sv-SE');
   document.querySelectorAll('input[type="date"]').forEach(inp => inp.value = today);
 
   // 預設建立 2 組通道輸入列
@@ -1140,7 +1184,7 @@ document.addEventListener('DOMContentLoaded', () => {
   addFluoChannel('lsm'); addFluoChannel('lsm');
 
   // 防止在輸入欄位按 Enter 鍵誤觸表單送出（僅允許按下方按鈕才會送出）
-  ['form-tf', 'form-axio', 'form-lsm'].forEach(id => {
+  ['form-tf', 'form-axio', 'form-lsm', 'form-consult'].forEach(id => {
     const form = document.getElementById(id);
     form.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
@@ -1157,13 +1201,20 @@ function switchView(instCode, viewType) {
   if (instCode === 'tf') currentInstrument = 'TissueFAXS';
   if (instCode === 'axio') currentInstrument = 'AxioObserver';
   if (instCode === 'lsm') currentInstrument = 'LSM880';
+  if (instCode === 'consult') currentInstrument = CONSULT;
 
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('nav-active'));
   const activeBtn = document.getElementById(`nav-${instCode}-${viewType}`);
   if (activeBtn) activeBtn.classList.add('nav-active');
 
   document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-  if (viewType === 'form') {
+  if (instCode === 'consult') {
+    document.getElementById(`view-consult-${viewType}`).classList.add('active');
+    if (viewType === 'dash') {
+      if (instrumentLoaded[CONSULT]) renderConsult();
+      else loadInstrumentData(CONSULT, false);
+    }
+  } else if (viewType === 'form') {
     document.getElementById(`view-${instCode}-form`).classList.add('active');
   } else {
     document.getElementById('view-dashboard').classList.add('active');
@@ -1331,7 +1382,9 @@ async function loadInstrumentData(instName, forceRefresh) {
       const now = new Date().toLocaleTimeString();
       syncTime.innerText = `已同步: ${now}`;
       if (forceRefresh) showToast('資料已重新整理！', 'success');
-      if (currentInstrument === instName) {
+      if (instName === CONSULT) {
+        renderConsult();
+      } else if (currentInstrument === instName) {
         populateYearFilter();
         renderCurrentDashboard();
       }
@@ -1487,7 +1540,7 @@ async function handleFormSubmit(event, instName) {
     showToast('服務紀錄已成功儲存至 Google 試算表！', 'success');
     event.target.reset();
     document.querySelectorAll(`#${event.target.id} input[type="date"]`).forEach(inp => {
-      inp.value = new Date().toISOString().split('T')[0];
+      inp.value = new Date().toLocaleDateString('sv-SE');
     });
     // 新增成功後，標記該儀器的資料為「未載入」，下次切換到它的後台頁籤時會自動重新抓取最新資料
     // （後端也已經在寫入成功時清除了該儀器的快取，所以下次讀取一定拿得到這筆新資料）
@@ -1915,6 +1968,109 @@ async function saveEdit() {
     saveBtn.disabled = false;
     saveBtn.innerHTML = originText;
   }
+}
+
+// ==========================================
+// 客戶諮詢 / 軟體教學紀錄
+// ==========================================
+const CONSULT = '客戶諮詢'; // 同時是 Google Sheet 的工作表名稱
+// [Sheet 欄位標題, 選項]；要增減選項只需改這裡
+const CS_GROUPS = [
+  ['軟體使用教學', ['TissueFAXS Viewer','StrataQuest','ImageJ (Fiji)','ZEN Offline','QuPath','MetaMorph']],
+  ['預約前導說明', ['TissueFAXS','Observer 7']],
+  ['電動倒立螢光顯微鏡 教育訓練', ['實機教學','操作考試','輔助使用']],
+  ['影像分析', ['諮詢','測試']]
+];
+// [輸入框 id, Sheet 欄位標題]
+const CS_TEXT = [['date','服務日期'],['unit','單位'],['pi','計畫主持人'],['user','服務使用人'],['client','客戶資訊'],['other','其他'],['detail','詳細內容']];
+let csEditRow = null;
+const csEl = id => document.getElementById('cs-' + id);
+const csEsc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const csToday = () => new Date().toLocaleDateString('sv-SE'); // 本地時區 yyyy-MM-dd
+
+csEl('groups').innerHTML = CS_GROUPS.map(([g, opts], i) => `<fieldset><legend class="form-label">${g}</legend><div class="flex flex-wrap gap-2">${
+  opts.map(o => `<label class="flex items-center gap-2 px-3 py-2 rounded-lg border border-morandi-border text-sm cursor-pointer has-[:checked]:bg-morandi-accentLight has-[:checked]:border-morandi-sidebar"><input type="checkbox" name="cs-g${i}" value="${o}">${o}</label>`).join('')
+}</div></fieldset>`).join('');
+
+function resetConsult() {
+  csEditRow = null;
+  document.getElementById('form-consult').reset();
+  csEl('date').value = csToday();
+  csEl('title').textContent = '新增諮詢紀錄';
+  csEl('submit').textContent = '儲存';
+}
+resetConsult();
+
+async function saveConsult(event) {
+  event.preventDefault();
+  const data = {};
+  CS_TEXT.forEach(([id, key]) => data[key] = csEl(id).value.trim());
+  CS_GROUPS.forEach(([g], i) => data[g] = [...document.querySelectorAll(`input[name="cs-g${i}"]:checked`)].map(x => x.value).join(', '));
+  if (!data['其他'] && CS_GROUPS.every(([g]) => !data[g])) return showToast('請至少勾選一項諮詢內容或填寫「其他」', 'error');
+
+  const btn = csEl('submit'), editing = csEditRow;
+  btn.disabled = true; btn.textContent = '資料傳輸中...';
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ instrument: CONSULT, action: editing ? 'update' : 'insert', rowId: editing, data })
+    });
+    const result = await res.json();
+    if (result.status !== 'success') throw new Error(result.message || '後端回傳未知錯誤');
+    showToast(editing ? '諮詢紀錄已更新' : '諮詢紀錄已儲存');
+    instrumentLoaded[CONSULT] = false;
+    resetConsult();
+    if (editing) switchView('consult', 'dash');
+  } catch (err) {
+    showToast('儲存失敗：' + err.message, 'error');
+    btn.textContent = editing ? '儲存修改' : '儲存';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderConsult() {
+  const all = labData[CONSULT] || [];
+  const sel = csEl('year'), chosen = sel.value || 'ALL';
+  const years = [...new Set(all.map(r => String(r['服務日期']).slice(0, 4)).filter(Boolean))].sort().reverse();
+  sel.innerHTML = '<option value="ALL">全部年份</option>' + years.map(y => `<option value="${csEsc(y)}">${csEsc(y)}</option>`).join('');
+  sel.value = years.includes(chosen) ? chosen : 'ALL';
+  const q = csEl('search').value.trim().toLowerCase();
+  const keys = CS_TEXT.map(t => t[1]).concat(CS_GROUPS.map(g => g[0]));
+  const rows = all.filter(r => (sel.value === 'ALL' || String(r['服務日期']).startsWith(sel.value)) &&
+      (!q || keys.some(k => String(r[k] ?? '').toLowerCase().includes(q))))
+    .sort((a, b) => String(b['服務日期']).localeCompare(String(a['服務日期'])));
+
+  csEl('stats').innerHTML = [['總筆數', rows.length], ...CS_GROUPS.map(([g]) => [g, rows.filter(r => r[g]).length])]
+    .map(([k, v]) => `<div class="bg-white rounded-xl p-3 border border-morandi-border"><div class="text-xs text-gray-500">${k}</div><div class="text-2xl font-black">${v}</div></div>`).join('');
+
+  csEl('list').innerHTML = rows.map(r => `<div class="bg-white rounded-xl p-4 border border-morandi-border">
+    <div class="flex justify-between gap-3">
+      <div class="text-sm font-bold">${csEsc(r['服務日期'])}　${csEsc(r['單位'])}
+        <div class="text-xs font-normal text-gray-500">主持人：${csEsc(r['計畫主持人'])}　使用人：${csEsc(r['服務使用人'])}</div></div>
+      <button class="icon-btn edit flex-shrink-0" onclick="editConsult(${Number(r._rowId)})" aria-label="編輯"><i class="fas fa-pen"></i></button>
+    </div>
+    <div class="flex flex-wrap gap-2 mt-2">${CS_GROUPS.map(g => g[0]).concat('其他').filter(g => r[g]).map(g => `<span class="text-xs px-2 py-1 rounded-md bg-morandi-accentLight">${g}：${csEsc(r[g])}</span>`).join('')}</div>
+    <details class="mt-2 text-sm"><summary class="cursor-pointer text-gray-500">詳細內容與客戶資訊</summary>
+      <p class="mt-2 whitespace-pre-wrap">${csEsc(r['詳細內容']) || '（未填寫）'}</p>
+      <p class="mt-2 whitespace-pre-wrap text-gray-500">客戶資訊：${csEsc(r['客戶資訊']) || '（未填寫）'}</p></details>
+  </div>`).join('') || '<p class="text-sm text-gray-500">沒有符合條件的諮詢紀錄。</p>';
+}
+
+function editConsult(rowId) {
+  const r = (labData[CONSULT] || []).find(x => x._rowId === rowId);
+  if (!r) return;
+  resetConsult();
+  csEditRow = rowId;
+  CS_TEXT.forEach(([id, key]) => csEl(id).value = r[key] ?? '');
+  CS_GROUPS.forEach(([g], i) => {
+    const picked = String(r[g] || '').split(', ');
+    document.querySelectorAll(`input[name="cs-g${i}"]`).forEach(x => x.checked = picked.includes(x.value));
+  });
+  csEl('title').textContent = '編輯諮詢紀錄';
+  csEl('submit').textContent = '儲存修改';
+  switchView('consult', 'form');
 }
 </script>
 </body>
